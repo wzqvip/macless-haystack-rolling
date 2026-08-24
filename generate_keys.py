@@ -53,26 +53,19 @@ def sha256(data):
     return digest.digest()
 
 
-parser = argparse.ArgumentParser()
+parser = argparse.ArgumentParser(description="Generate key pairs (including rolling keys) for Macless-Haystack FindMy tags.")
 parser.add_argument(
-    '-n', '--nkeys', help='number of keys to generate', type=int, default=1)
+    '-n', '--nkeys', help='number of rolling keys to generate (default: 1)', type=int, default=1)
 parser.add_argument('-p', '--prefix', help='prefix of the keyfiles')
 parser.add_argument(
     '-y', '--yaml', help='yaml file where to write the list of generated keys')
 parser.add_argument(
     '-v', '--verbose', help='print keys as they are generated', action="store_true")
-parser.add_argument(
-
-    '-tinfs', '--thisisnotforstalking', help=argparse.SUPPRESS)   
 
 args = parser.parse_args()
 
-MAX_KEYS = 1
+MAX_KEYS = 500
 
-if (args.thisisnotforstalking == 'i_agree'):
-    MAX_KEYS = 50
-
- 
 if args.nkeys < 1 or args.nkeys > MAX_KEYS:
     raise argparse.ArgumentTypeError(
         "Number of keys out of range (between 1 and " + str(MAX_KEYS) + ")")

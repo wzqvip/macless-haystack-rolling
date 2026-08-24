@@ -31,6 +31,9 @@ class _AccessoryGenerationState extends State<AccessoryGeneration> {
       lastBatteryStatus: null,
       additionalKeys: List.empty());
 
+  /// Number of rolling keys to generate for this accessory.
+  int keyCount = 1;
+
   /// Stores the advertisement key of the newly created accessory.
   String? advertisementKey;
 
@@ -42,9 +45,17 @@ class _AccessoryGenerationState extends State<AccessoryGeneration> {
       if (_formKey.currentState!.validate()) {
         _formKey.currentState!.save();
 
-        var keyPair = await FindMyController.generateKeyPair();
-        advertisementKey = keyPair.getBase64AdvertisementKey();
-        newAccessory.hashedPublicKey = keyPair.hashedPublicKey;
+        var primaryKeyPair = await FindMyController.generateKeyPair();
+        advertisementKey = primaryKeyPair.getBase64AdvertisementKey();
+        newAccessory.hashedPublicKey = primaryKeyPair.hashedPublicKey;
+
+        List<String> addKeys = [];
+        for (int i = 1; i < keyCount; i++) {
+          var additionalKeyPair = await FindMyController.generateKeyPair();
+          addKeys.add(additionalKeyPair.hashedPublicKey);
+        }
+        newAccessory.additionalKeys = addKeys;
+
         if (context.mounted) {
           AccessoryRegistry accessoryRegistry =
               Provider.of<AccessoryRegistry>(context, listen: false);
@@ -94,9 +105,21 @@ class _AccessoryGenerationState extends State<AccessoryGeneration> {
                   }
                 },
               ),
-              const ListTile(
-                title: Text(
-                    'A secure key pair will be generated for you automatically.'),
+              ListTile(
+                title: Text('Number of Keys (Rolling Keys): $keyCount'),
+                subtitle: const Text('Generate multiple keys for rotation/privacy'),
+              ),
+              Slider(
+                value: keyCount.toDouble(),
+                min: 1,
+                max: 50,
+                divisions: 49,
+                label: '$keyCount keys',
+                onChanged: (double val) {
+                  setState(() {
+                    keyCount = val.toInt();
+                  });
+                },
               ),
               SwitchListTile(
                 value: newAccessory.isActive,

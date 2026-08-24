@@ -42,11 +42,13 @@ In this section, you will find a step-by-step guide on how to set up your own Ma
 
 1. Head over to the [releases](https://github.com/dchristl/macless-haystack/releases/latest) section and download `generate_keys.py` and your needed firmware (ESP32 or NRF5x) zip file.
 
-2. Execute the `generate_keys.py` script to generate your keypair. (Note: dependency `cryptography` is needed. Install it with `pip install cryptography`)
+2. Execute the `generate_keys.py` script to generate your keypair. (Note: dependency `cryptography` is needed. Install it with `pip install cryptography`).
+   - **Single Key**: `python generate_keys.py`
+   - **Rolling Keys (Key Rotation)**: `python generate_keys.py -n 50` (Generates 50 rotating keys for enhanced location reporting frequency and privacy).
 
 3. Unzip the firmware and flash it to your device (see [Install ESP32-firmware with your key](firmware/ESP32/README.md) or [Install NRF5x-firmware with your key](firmware/nrf5x/README.md))
 
-###### Note: In general, any OpenHaystack-compatible device or its firmware is also compatible with Macless-Haystack (i.e. [the ST17H66](https://github.com/biemster/FindMy/tree/main/Lenze_ST17H66)). Typically, only the Base64-encoded advertisement key is required, which can be found in the .keys file after key generation
+###### Note: In general, any OpenHaystack-compatible device or its firmware is also compatible with Macless-Haystack (i.e. [the ST17H66](https://github.com/biemster/FindMy/tree/main/Lenze_ST17H66)). For single key devices, only the Base64-encoded advertisement key is required. For rolling keys, flash the binary `PREFIX_keyfile` to your ESP32 or nRF5x device.
 
 ---
 

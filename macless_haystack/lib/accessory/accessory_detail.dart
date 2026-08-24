@@ -127,6 +127,13 @@ class _AccessoryDetailState extends State<AccessoryDetail> {
                 },
               ),
               ListTile(
+                title: Text('Keys Count: ${newAccessory.additionalKeys.length + 1}'),
+                subtitle: Text(newAccessory.additionalKeys.isNotEmpty
+                    ? 'Rolling Keys Enabled (${newAccessory.additionalKeys.length} additional keys)'
+                    : 'Single Key Mode'),
+                leading: const Icon(Icons.vpn_key),
+              ),
+              ListTile(
                 title: OutlinedButton(
                   onPressed: _formKey.currentState == null ||
                           !_formKey.currentState!.validate()
