@@ -1,16 +1,31 @@
-# Macless-Haystack
+# Macless-Haystack Rolling
 
-![last commit](https://img.shields.io/github/last-commit/dchristl/macless-haystack)
-[![Docker Hub](https://img.shields.io/badge/Docker%20Hub-Info-blue)](https://hub.docker.com/r/christld/macless-haystack)
-[![Docker Pulls](https://img.shields.io/docker/pulls/christld/macless-haystack)](https://hub.docker.com/r/christld/macless-haystack)
+![last commit](https://img.shields.io/github/last-commit/wzqvip/macless-haystack-rolling)
+[![GitHub Pages](https://img.shields.io/badge/GitHub%20Pages-Live-brightgreen)](https://wzqvip.github.io/macless-haystack-rolling/)
 
+This repository is a fork of the original [Macless-Haystack](https://github.com/dchristl/macless-haystack) by dchristl, enhanced with **native Rolling Keys (Key Rotation) support** and automated **CI/CD build pipelines**.
 
-This project tries to unify several projects for an easy-to-use and easy-to-setup custom FindMy network. The goal is to run a FindMy network without the need to own a real Mac or virtual Mac. Also you don't have to install the mail plugin or openhaystack itself. (As needed by the original OpenHaystack project).
+The goal of Macless-Haystack is to run a custom Apple FindMy network without requiring a real or virtual Mac, or installing mail plugins.
 
-<img src="images/dashboard_web.png" width="500" />
+---
+
+## ✨ Features & Enhancements in this Fork
+
+- 🔑 **Native Rolling Keys (Key Rotation) Support**:
+  - **Key Generator (`generate_keys.py`)**: Generate up to 500 rotating keypairs (`python generate_keys.py -n 50`) for higher location update frequency and tracking privacy. Outputs binary `keyfile` for ESP32/nRF5x firmware and standard `devices.json` for App import.
+  - **App Mode Selector (Traditional vs Rolling)**: In the Flutter App, choose between:
+    - **Traditional Mode**: Standard single static key for simple beacon tags.
+    - **Rolling Mode**: Multi-key rotation mode with customizable key count (2 to 50 keys).
+  - **100% Backward Compatibility**: Maintains standard JSON schema (`int id`, base64 key arrays) and protocol compatibility with original Macless-Haystack endpoints.
+- 🚀 **Automated CI/CD Workflows (GitHub Actions)**:
+  - **GitHub Pages Deployment**: Web frontend automatically built and hosted at [GitHub Pages](https://wzqvip.github.io/macless-haystack-rolling/).
+  - **Android APK & Firmware Releases**: Automated release packaging for Android APK (`android-application.apk`), ESP32 firmware, and nRF5x firmware.
+
+---
 
 ## Table of Contents
 
+- [Features & Enhancements in this Fork](#-features--enhancements-in-this-fork)
 - [Setup](#setup)
   - [Prerequisites](#prerequisites)
   - [Hardware setup](#hardware-setup)
@@ -95,7 +110,7 @@ docker restart macless-haystack
 You can either use the frontend provided by GitHub, host the webserver for yourself or use the Android application
 
 - *Optional*: Mobile: Install application
-- *Optional*: Host: Browse to [Github Page](https://dchristl.github.io/macless-haystack/) (s. [Notes on SSL usage](FAQ.md#how-can-i-use-ssl-if-the-endpoint-runs-on-another-machine-than-the-ui))
+- *Optional*: Host: Browse to [Github Page](https://wzqvip.github.io/macless-haystack-rolling/) (s. [Notes on SSL usage](FAQ.md#how-can-i-use-ssl-if-the-endpoint-runs-on-another-machine-than-the-ui))
 - Import PREFIX_devices.json to your application
 - If you run the frontend not on the same machine as your endpoint, you have to configure your Url in the settings
 
