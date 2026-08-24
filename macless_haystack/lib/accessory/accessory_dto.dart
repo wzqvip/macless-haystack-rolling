@@ -1,6 +1,6 @@
 /// This class is used for de-/serializing data to the JSON transfer format.
 class AccessoryDTO {
-  int id;
+  dynamic id;
   List<double> colorComponents;
   String name;
   double? lastDerivationTimestamp;
