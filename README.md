@@ -122,21 +122,90 @@ You can either use the frontend provided by GitHub, host the webserver for yours
 
 If you have any problems, issues or questions, please check the [FAQ](FAQ.md) first. If this doesn't help you, create a new issue.
 
-## Included projects and changes
+## 🙏 Acknowledgments & Credits (致谢与开源项目)
 
-Included projects are (Credits goes to them for the hard work):
+Special thanks and credit go to the creators and maintainers of the following projects that made this work possible:
 
-- The original [Openhaystack](https://github.com/seemoo-lab/openhaystack)
-  - Stripped down to the mobile application (Android) and ESP32 firmware. ESP32 firmware combined with FindYou project and optimizations in power usage.
-  - Android application
-  - ESP32 firmware
-- [Biemster's FindMy](https://github.com/biemster/FindMy)
-  - Customization in keypair generator to output an array for the ESP32 firmware and a json for import in the Android application.
-  - The standalone python webserver for fetching the FindMy reports
-- [Positive security's Find you](https://github.com/positive-security/find-you)
-  - ESP32 firmware customization for battery optimization
-- [acalatrava's OpenHaystack-Fimware alternative](https://github.com/acalatrava/openhaystack-firmware)
-  - NRF5x firmware customization for battery optimization
+- **[Positive Security's Find You](https://github.com/positive-security/find-you)**: Excellent research on FindMy BLE beaconing and ESP32 power-saving firmware customization. Special thanks to Positive Security for opening up custom FindMy hardware tracking!
+- **[The original OpenHaystack](https://github.com/seemoo-lab/openhaystack)**: The pioneer project enabling custom tracking devices on Apple's FindMy network.
+- **[Biemster's FindMy](https://github.com/biemster/FindMy)**: Standalone Python server for fetching FindMy reports and key pair generator customizations.
+- **[acalatrava's OpenHaystack-Firmware Alternative](https://github.com/acalatrava/openhaystack-firmware)**: Optimized nRF5x firmware for long battery life.
+- **[dchristl's Macless-Haystack](https://github.com/dchristl/macless-haystack)**: Original macless server implementation and Flutter application.
+
+---
+
+## 🔐 密钥生成与解密技术原理 (Cryptographic Deep-Dive)
+
+本部分详细说明项目中关于 **密钥生成**、**蓝牙广播包构造**、**位置拉取** 与 **报告解密** 的完整数学与技术原理。
+
+```mermaid
+flowchart TD
+    A[1. 密钥生成 generate_keys.py] -->|secp224r1 私钥 d| B[2. 导出广播公钥 AdvKey]
+    B -->|SHA-256| C[HashedAdvKey 查询ID]
+    B -->|硬件烧录| D[3. Tag 蓝牙广播]
+    D -->|苹果设备路过| E[4. Apple FindMy 云端存储]
+    C -->|服务端/API 查询| E
+    E -->|加密 Report| F[5. App 端解密 decrypt_reports.dart]
+    F -->|ECDH + ANSI X.963 KDF + AES-GCM| G[6. 还原经纬度与电池电量]
+```
+
+### 1. 密钥生成原理 (`generate_keys.py`)
+
+- **椭圆曲线标准**：采用 Apple FindMy 规范的 `secp224r1` (NIST P-224) 椭圆曲线。
+- **私钥生成 (Private Key)**：
+  - 在曲线阶范围内随机生成 224 位（28 字节）大整数 $d$。
+  - 导出 28 字节 Big-Endian 字节数组，Base64 编码保存为 `privateKey`。
+- **广播公钥生成 (Advertisement Key)**：
+  - 计算椭圆曲线点乘 $Q = d \times G$，其中 $G$ 为 `secp224r1` 基点。
+  - 提取公钥点 $Q(x, y)$ 的 $x$ 坐标（28 字节），Base64 编码保存为 `Advertisement Key`。
+- **哈希公钥生成 (Hashed Advertisement Key)**：
+  - 计算 $\text{HashedAdvKey} = \text{SHA256}(\text{AdvKeyBytes})$。
+  - 客户端向 Apple 云端请求报告时，将该哈希值（Base64 形式）作为查询标识符提交。
+
+### 2. 蓝牙广播包构造 (BLE Beacon Construction)
+
+硬件（ESP32 或 nRF5x）根据导出的密钥构建 BLE 广播包：
+- **随机 BLE MAC 地址**：
+  - 取公钥前 6 字节 `adv_key[0..5]`，将最高两位强行设为 `11`（满足 BLE Random Static Address 协议标准）：
+    $$\text{MAC}[0] = \text{adv\_key}[0] \mid 0xC0$$
+- **广播 Payload（31 字节）**：
+  - `0x1e`: 广播数据总长度（30 字节）。
+  - `0xff`: 厂商自定义数据类型 (Manufacturer Specific Data)。
+  - `0x4c 0x00`: 苹果公司厂商 ID (`0x004c`)。
+  - `0x12 0x19`: FindMy 离线查找服务 Header（Type `0x12`, Length `0x19`）。
+  - `adv_key[6..27]`: 公钥剩余的 22 字节数据。
+  - 尾部附加 2 位 Hint 校验位。
+
+### 3. 位置报告拉取与解密原理 (`decrypt_reports.dart`)
+
+当周围有 iPhone / iPad / Mac 路过并扫描到你的 Tag 时，苹果设备会使用内部 GPS 坐标和加密算法生成位置 Report，并上传至 Apple `acsnservice/fetch` 接口。APP 收到加密 Report 后的解密过程如下：
+
+#### 步骤 1：解析 Payload
+从服务器返回的 Report Payload 中提取：
+- **苹果设备临时公钥 $E$**（Ephemeral Public Key，57 字节）。
+- **位置密文 $C$**（10 字节）。
+- **GCM 认证 Tag**（16 字节）。
+- **时间戳与信号置信度 (Confidence)**：时间戳为以 2001-01-01 00:00:00 UTC 为基准的秒数偏移。
+
+#### 步骤 2：ECDH 共享密钥计算
+APP 使用 Tag 的私钥 $d$ 与苹果设备上报的临时公钥 $E$ 进行椭圆曲线 Diffie-Hellman 密钥交换：
+$$S = d \times E$$
+提取点 $S$ 的 $x$ 坐标（28 字节）作为共享密钥字节串 $\text{sharedKeyBytes}$。
+
+#### 步骤 3：ANSI X.963 密钥衍生 (KDF)
+使用 ANSI X.963 KDF 算法派生对称解密密钥：
+$$\text{derivedKey} = \text{SHA256}(\text{sharedKeyBytes} \parallel \text{counter(0x00000001)} \parallel \text{ephemeralPublicKey})$$
+- $\text{derivedKey}$ 的前 16 字节作为 **AES-128 对称解密 Key**。
+- $\text{derivedKey}$ 的后 16 字节作为 **AES-GCM 初始化向量 (IV)**。
+
+#### 步骤 4：AES-GCM 解密与坐标解析
+使用得到的 Key 和 IV 进行 **AES-GCM 算法解密** 并校验 GCM Auth Tag。解密出的 10 字节明文按位解析：
+- **字节 0-3**：Big-Endian 32 位无符号整数，除以 $10^7$ 得到**纬度 (Latitude)**。
+- **字节 4-7**：Big-Endian 32 位无符号整数，除以 $10^7$ 得到**经度 (Longitude)**。
+- **字节 8**：定位精度 (Accuracy，单位：米)。
+- **字节 9**：设备状态（包含电池电量状态位：OK, Medium, Low, Critical Low）。
+
+---
 
 ## Screenshots
 
