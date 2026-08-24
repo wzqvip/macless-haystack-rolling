@@ -31,6 +31,9 @@ class _AccessoryGenerationState extends State<AccessoryGeneration> {
       lastBatteryStatus: null,
       additionalKeys: List.empty());
 
+  /// Selected key mode: 'traditional' or 'rolling'
+  String keyMode = 'traditional';
+
   /// Number of rolling keys to generate for this accessory.
   int keyCount = 1;
 
@@ -45,12 +48,14 @@ class _AccessoryGenerationState extends State<AccessoryGeneration> {
       if (_formKey.currentState!.validate()) {
         _formKey.currentState!.save();
 
+        int targetKeys = (keyMode == 'traditional') ? 1 : keyCount;
+
         var primaryKeyPair = await FindMyController.generateKeyPair();
         advertisementKey = primaryKeyPair.getBase64AdvertisementKey();
         newAccessory.hashedPublicKey = primaryKeyPair.hashedPublicKey;
 
         List<String> addKeys = [];
-        for (int i = 1; i < keyCount; i++) {
+        for (int i = 1; i < targetKeys; i++) {
           var additionalKeyPair = await FindMyController.generateKeyPair();
           addKeys.add(additionalKeyPair.hashedPublicKey);
         }
@@ -105,22 +110,62 @@ class _AccessoryGenerationState extends State<AccessoryGeneration> {
                   }
                 },
               ),
-              ListTile(
-                title: Text('Number of Keys (Rolling Keys): $keyCount'),
-                subtitle: const Text('Generate multiple keys for rotation/privacy'),
+              const Padding(
+                padding: EdgeInsets.only(top: 16.0, left: 16.0, right: 16.0),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Key Mode Selection',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                  ),
+                ),
               ),
-              Slider(
-                value: keyCount.toDouble(),
-                min: 1,
-                max: 50,
-                divisions: 49,
-                label: '$keyCount keys',
-                onChanged: (double val) {
-                  setState(() {
-                    keyCount = val.toInt();
-                  });
+              RadioListTile<String>(
+                title: const Text('Traditional Mode (Single Key)'),
+                subtitle: const Text('Static key pair for simple beacon devices'),
+                value: 'traditional',
+                groupValue: keyMode,
+                onChanged: (val) {
+                  if (val != null) {
+                    setState(() {
+                      keyMode = val;
+                      keyCount = 1;
+                    });
+                  }
                 },
               ),
+              RadioListTile<String>(
+                title: const Text('Rolling Mode (Multiple Keys)'),
+                subtitle: const Text('Key rotation for improved tracking frequency & privacy'),
+                value: 'rolling',
+                groupValue: keyMode,
+                onChanged: (val) {
+                  if (val != null) {
+                    setState(() {
+                      keyMode = val;
+                      if (keyCount < 2) keyCount = 30;
+                    });
+                  }
+                },
+              ),
+              if (keyMode == 'rolling') ...[
+                ListTile(
+                  title: Text('Number of Rolling Keys: $keyCount'),
+                  subtitle: const Text('Slide to select number of rotating keys'),
+                ),
+                Slider(
+                  value: keyCount.toDouble(),
+                  min: 2,
+                  max: 50,
+                  divisions: 48,
+                  label: '$keyCount keys',
+                  onChanged: (double val) {
+                    setState(() {
+                      keyCount = val.toInt();
+                    });
+                  },
+                ),
+              ],
               SwitchListTile(
                 value: newAccessory.isActive,
                 title: const Text('Is Active'),

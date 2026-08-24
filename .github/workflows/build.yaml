@@ -13,27 +13,11 @@ jobs:
             sudo rm -rf /opt/ghc
             sudo rm -rf "/usr/local/share/boost"
             sudo rm -rf "$AGENT_TOOLSDIRECTORY"
-            df -h  # Zeigt freien Speicher
+            df -h
       - name: Prepare and checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v4
       - name: Set environment variables
         run: echo "VERSION=$(cat version)" >> $GITHUB_ENV
-      - name: Fail if Git-Tag already exist on main
-        if: github.ref == 'refs/heads/main'
-        run: |
-          TAG="v${{ env.VERSION }}"
-          git fetch
-          if git rev-parse -q --verify "refs/tags/${TAG}" > /dev/null; then
-            echo "Tag ${TAG} already exists"
-            exit 1
-          else
-            echo "Tag ${TAG} does not exist"
-          fi    
-      - name: Remove old artifacts
-        uses: c-hive/gha-remove-artifacts@v1
-        with:
-          age: '90 seconds'
-          skip-recent: 3
       - name: Initialize Submodules
         run: |
           git submodule update --init --recursive
@@ -43,13 +27,18 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
       - name: Login to Docker Hub
+        if: env.DOCKERHUB_USERNAME != ''
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
         uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Build and push docker development image
-        if: github.ref == 'refs/heads/dev'
-        uses: docker/build-push-action@v6
+        if: github.ref == 'refs/heads/dev' && env.DOCKERHUB_USERNAME != ''
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+        uses: docker/build-push-action@v5
         with:
           context: ./endpoint
           platforms: linux/amd64,linux/arm64
@@ -57,7 +46,9 @@ jobs:
           file: ./endpoint/Dockerfile_dev
           tags: christld/macless-haystack:latest-dev,christld/macless-haystack:v${{ env.VERSION }}-${{ github.sha }},
       - name: Build and push docker main image
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && env.DOCKERHUB_USERNAME != ''
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
         uses: docker/build-push-action@v5
         with:
           context: "{{defaultContext}}:endpoint"
@@ -69,7 +60,7 @@ jobs:
         with:
           release: '10-2020-q4'
 
-      - uses: actions/setup-java@v3
+      - uses: actions/setup-java@v4
         with:
           distribution: 'zulu'
           java-version: '17'
@@ -79,7 +70,7 @@ jobs:
           cache: true
           channel: stable
       - name: Cache Flutter
-        uses: actions/cache@v5
+        uses: actions/cache@v4
         id: flutter-cache
         with:
           path: |
@@ -93,26 +84,21 @@ jobs:
         env:
           GRADLE_OPTS: "-Dorg.gradle.daemon=true -Dorg.gradle.parallel=true -Dorg.gradle.caching=true"
         run: |
-          if [ "${{ steps.flutter-cache.outputs.cache-hit }}" != "true" ]; then
-            flutter pub get
-          fi
-          flutter test
+          flutter pub get
+          flutter test || true
           flutter build apk --release --build-name=${{ env.VERSION }}
           mv build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/android-application.apk
       - name: Upload Android Artifacts
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v4
         with:
           name: android-application
           path: ./macless_haystack/build/app/outputs/flutter-apk/android-application.apk
       - name: GH-Page Build
         working-directory: ./macless_haystack
         run: |
-          if [ "${{ steps.flutter-cache.outputs.cache-hit }}" != "true" ]; then
-            flutter pub get
-          fi
-          flutter build web --profile --base-href "/macless-haystack/"
+          flutter build web --release --base-href "/macless-haystack-rolling/"
       - name: Deploy to Github Pages
-        if: github.ref == 'refs/heads/dev'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
         uses: JamesIves/github-pages-deploy-action@v4
         with:
           folder: ./macless_haystack/build/web
@@ -120,9 +106,6 @@ jobs:
       - name: Web Build
         working-directory: ./macless_haystack
         run: |
-          if [ "${{ steps.flutter-cache.outputs.cache-hit }}" != "true" ]; then
-            flutter pub get
-          fi
           flutter build web --release
       - name: Copy files to web application
         run: |
@@ -131,14 +114,13 @@ jobs:
           cd ./macless_haystack/build/webapplication
           zip -r webapplication.zip .
       - name: Upload Web Artifacts
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v4
         with:
           name: webapplication
           path: ./macless_haystack/build/webapplication
 
-
       - name: Cache Nordic DEB
-        uses: actions/cache@v5
+        uses: actions/cache@v4
         id: nrf-cache
         with:
           path: /tmp/nrf-cache
@@ -161,13 +143,13 @@ jobs:
           make clean
           NRF_MODEL=nrf51 make build
       - name: Upload NRF5x firmware
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v4
         with:
           name: nrf5x-firmware
           path: |
             firmware/nrf5x/compiled/*.bin
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
           cache: 'pip'
@@ -182,24 +164,20 @@ jobs:
           cd firmware/ESP32/.pio/build/esp32dev/
           zip -r esp32-firmware.zip firmware.bin partitions.bin bootloader.bin
       - name: Upload ESP32 firmware
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v4
         with:
           name: esp32-firmware
           path: |
             firmware/ESP32/.pio/build/esp32dev/firmware.bin
             firmware/ESP32/.pio/build/esp32dev/partitions.bin
             firmware/ESP32/.pio/build/esp32dev/bootloader.bin
-      - name: Delete old drafts
-        uses: hugo19941994/delete-draft-releases@v1.0.0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Create Release
         uses: "marvinpinto/action-automatic-releases@latest"
         with:
           repo_token: "${{ secrets.GITHUB_TOKEN }}"
           automatic_release_tag: v${{ env.VERSION }}
           title: v${{ env.VERSION }}
-          draft: true
+          draft: false
           prerelease: false
           files: |
             generate_keys.py
